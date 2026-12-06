@@ -43,16 +43,15 @@ jobs:
               exit 1
             fi
 
+            # Only the .sha256 file is fetched: downloading the DMG here would add to its
+            # download count, which is how the apps' real downloads are measured. The release
+            # workflows already check the DMG against this file.
             dmg="$prefix-$new.dmg"
-            work=$(mktemp -d)
-            gh release download "$tag" -R "$repo" -p "$dmg" -p "$dmg.sha256" -D "$work"
-            sha=$(sha256sum "$work/$dmg" | cut -d' ' -f1)
-            published=$(cut -d' ' -f1 "$work/$dmg.sha256")
-            if [ "$sha" != "$published" ]; then
-              echo "::error::$cask: $dmg hashes to $sha, release says $published"
+            sha=$(gh release download "$tag" -R "$repo" -p "$dmg.sha256" -O - | cut -d' ' -f1)
+            if ! printf '%s' "$sha" | grep -Eq '^[0-9a-f]{64}$'; then
+              echo "::error::$cask: no valid checksum in $dmg.sha256"
               exit 1
             fi
-            rm -rf "$work"
 
             sed -i -e "s/^  version \".*\"$/  version \"$new\"/" \
                    -e "s/^  sha256 \".*\"$/  sha256 \"$sha\"/" "$file"
