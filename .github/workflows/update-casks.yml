@@ -1,0 +1,67 @@
+# Bumps each cask to its app's latest GitHub release (version + sha256).
+# Runs here in the tap with the tap's own token, so the app repos need no secret.
+name: Update casks
+
+on:
+  schedule:
+    - cron: "17 */3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-casks
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Bump casks to the latest releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          # cask  repository  DMG name prefix
+          while read -r cask repo prefix; do
+            file="Casks/$cask.rb"
+            tag=$(gh release view -R "$repo" --json tagName -q .tagName)
+            new=${tag#v}
+            old=$(sed -n 's/^  version "\(.*\)"$/\1/p' "$file")
+            if [ "$new" = "$old" ]; then
+              echo "$cask: $old is current"
+              continue
+            fi
+            if ! printf '%s' "$new" | grep -Eq '^[0-9]+(\.[0-9]+)+$'; then
+              echo "::error::$cask: unexpected tag $tag"
+              exit 1
+            fi
+
+            dmg="$prefix-$new.dmg"
+            work=$(mktemp -d)
+            gh release download "$tag" -R "$repo" -p "$dmg" -p "$dmg.sha256" -D "$work"
+            sha=$(sha256sum "$work/$dmg" | cut -d' ' -f1)
+            published=$(cut -d' ' -f1 "$work/$dmg.sha256")
+            if [ "$sha" != "$published" ]; then
+              echo "::error::$cask: $dmg hashes to $sha, release says $published"
+              exit 1
+            fi
+            rm -rf "$work"
+
+            sed -i -e "s/^  version \".*\"$/  version \"$new\"/" \
+                   -e "s/^  sha256 \".*\"$/  sha256 \"$sha\"/" "$file"
+            git add "$file"
+            git commit -q -m "$cask $new"
+            echo "$cask: $old -> $new"
+          done <<'EOF'
+          bamboo-files TursiThePanda/bamboo-files Bamboo-Files
+          droidmount TursiThePanda/droidmount Droidmount
+          EOF
+
+          git push origin HEAD:main
