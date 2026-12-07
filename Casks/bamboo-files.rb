@@ -1,6 +1,6 @@
 cask "bamboo-files" do
-  version "0.5.4"
-  sha256 "7ebbb293230b4eb8ddabfe7bbbfd425212dfcdb68598e8d4847a9869a484df38"
+  version "0.6.0"
+  sha256 "a4cae56eaedfed52d087323d11bc12fbff119cb4ee2a11f59a258e08d102fc35"
 
   url "https://github.com/TursiThePanda/bamboo-files/releases/download/v#{version}/Bamboo-Files-#{version}.dmg"
   name "Bamboo Files"
